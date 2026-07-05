@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Flight Booking Agent</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    background: #f1efe8;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .app {
+    width: 480px;
+    height: 90vh;
+    max-height: 760px;
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 2px 24px rgba(0,0,0,0.08);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .header {
+    padding: 16px 20px;
+    border-bottom: 1px solid #eee;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .header .dot {
+    width: 10px; height: 10px; border-radius: 50%; background: #1D9E75;
+  }
+  .header h1 { font-size: 16px; font-weight: 600; margin: 0; }
+  .header p { font-size: 12px; color: #888; margin: 0; }
+  .messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .msg { max-width: 85%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; }
+  .msg.user { align-self: flex-end; background: #185FA5; color: white; border-bottom-right-radius: 4px; }
+  .msg.bot { align-self: flex-start; background: #f1efe8; color: #222; border-bottom-left-radius: 4px; }
+  .msg.bot.loading { color: #999; font-style: italic; }
+  .quick-replies { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 12px; }
+  .quick-replies button {
+    font-size: 12px; padding: 6px 12px; border-radius: 20px; border: 1px solid #ddd;
+    background: white; cursor: pointer; color: #444;
+  }
+  .quick-replies button:hover { background: #f1efe8; }
+  .input-row { display: flex; gap: 8px; padding: 14px 16px; border-top: 1px solid #eee; }
+  .input-row input {
+    flex: 1; border: 1px solid #ddd; border-radius: 20px; padding: 10px 16px;
+    font-size: 14px; outline: none;
+  }
+  .input-row input:focus { border-color: #185FA5; }
+  .input-row button {
+    background: #185FA5; color: white; border: none; border-radius: 20px;
+    padding: 0 18px; font-size: 14px; cursor: pointer;
+  }
+  .input-row button:disabled { background: #aac4dd; cursor: default; }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="header">
+    <div class="dot"></div>
+    <div>
+      <h1>Flight Booking Agent</h1>
+      <p>Ask me to find or book a flight</p>
+    </div>
+  </div>
+
+  <div class="messages" id="messages">
+    <div class="msg bot">Hi! I can search and book flights for you. Try asking something like "find flights from Pune to Goa" or "show me the cheapest flight from Delhi to Mumbai".</div>
+  </div>
+
+  <div class="quick-replies">
+    <button onclick="quickSend('Find flights from Pune to Goa')">Pune → Goa</button>
+    <button onclick="quickSend('Show me the cheapest flight from Delhi to Mumbai')">Cheapest Delhi → Mumbai</button>
+    <button onclick="quickSend('Earliest flight from Bengaluru to Chennai')">Earliest BLR → MAA</button>
+  </div>
+
+  <div class="input-row">
+    <input id="inputBox" type="text" placeholder="Type your message..." onkeydown="if(event.key==='Enter') sendMessage()">
+    <button id="sendBtn" onclick="sendMessage()">Send</button>
+  </div>
+</div>
+
+<script>
+const messagesEl = document.getElementById('messages');
+const inputBox = document.getElementById('inputBox');
+const sendBtn = document.getElementById('sendBtn');
+
+const API_URL = "http://127.0.0.1:8000/chat";
+
+//keeps track of the whole conversation so far
+let conversationHistory = [];
+
+function addMessage(text, sender) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + sender;
+  div.textContent = text;
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  return div;
+}
+
+function quickSend(text) {
+  inputBox.value = text;
+  sendMessage();
+}
+
+async function sendMessage() {
+  const text = inputBox.value.trim();
+  if (!text) return;
+
+  addMessage(text, 'user');
+  inputBox.value = '';
+  inputBox.disabled = true;
+  sendBtn.disabled = true;
+
+  const loadingMsg = addMessage('Thinking...', 'bot loading');
+
+  //user's message is added to history BEFORE sending
+  conversationHistory.push({ role: "user", content: text });
+
+  try {
+    const response = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ history: conversationHistory })  // ← send the whole history now
+    });
+    const data = await response.json();
+    loadingMsg.textContent = data.reply || 'Sorry, something went wrong.';
+    loadingMsg.classList.remove('loading');
+
+    //the agent's reply is added to history too, so future messages have full context
+    conversationHistory.push({ role: "assistant", content: data.reply });
+
+  } catch (err) {
+    loadingMsg.textContent = 'Could not reach the server. Is it running on ' + API_URL + '?';
+    loadingMsg.classList.remove('loading');
+  }
+
+  inputBox.disabled = false;
+  sendBtn.disabled = false;
+  inputBox.focus();
+}
+</script>
+
+</body>
+</html>
